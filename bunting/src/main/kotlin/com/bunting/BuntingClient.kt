@@ -35,9 +35,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Constructor-injectable, fully JVM-testable feature-flag facade. Mirrors the
  * Swift `Bunting` @MainActor class, with two documented divergences: reads are
- * lock-free snapshot reads (no main-thread requirement), and identity is
- * per-install. Flag reads never suspend; only [refresh], [resetIdentity], and
- * [awaitInitialLoad] do.
+ * synchronous snapshot reads from any thread (no main-thread requirement; the
+ * memoization cache and deprecated-read tracking are guarded by a short lock),
+ * and identity is per-install. Flag reads never suspend; only [refresh],
+ * [resetIdentity], and [awaitInitialLoad] do.
  */
 class BuntingClient(
     private val options: BuntingOptions,
@@ -137,7 +138,7 @@ class BuntingClient(
             return ConfigFingerprint.compute(config, snap.environment, snap.context, snap.localId, options.customAttributeResolver)
         }
 
-    // MARK: - Flag accessors (synchronous, lock-free snapshot reads)
+    // MARK: - Flag accessors (synchronous snapshot reads; the memoization cache is locked)
 
     fun bool(key: String, default: Boolean): Boolean =
         evaluateFlag(key, FlagValue.BoolValue(default)).boolValue ?: default

@@ -3,7 +3,7 @@
 Kotlin counterpart to `bunting-sdk-swift`: fetches a signed `config.json`, verifies a
 detached RS256 JWS offline, caches it, and evaluates all flags locally.
 
-**See [README.md](README.md) for modules, usage, and the documented divergences from Swift.**
+**See [README.md](README.md) for the overview, https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/installation/ for usage, and https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/differences/ for the documented differences from Swift.**
 
 ## Source tree
 
@@ -31,30 +31,39 @@ example/               # Compose demo app consuming everything above
 ./gradlew :example:assembleDebug      # demo app (also proves codegen integration)
 ```
 
+## Documentation
+
+Product documentation lives on the docs site, not in this repository: https://benjaminbriggs.github.io/Bunting-Documentation/latest/ (source: https://github.com/BenjaminBriggs/Bunting-Documentation, usually checked out at `../bunting-documentation`). It is the single source of truth for the wire contract, the bootstrap file, and every SDK guide (installation, reading flags, codegen, debugging, advanced use, differences from Swift). Don't restate those facts here, in READMEs or in code comments; link to the page with an absolute `/latest/` URL instead. Never link out of this repository with a relative path (`../docs/...`).
+
+This repository keeps only this file, `README.md` (front door), `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/releasing.md`, and the `example-local` README.
+
+When a change is user-facing (anything someone using or running Bunting could notice), update the docs in the same piece of work:
+
+1. Find the page to update in https://benjaminbriggs.github.io/Bunting-Documentation/latest/contributing/writing-docs/#which-page-to-update.
+2. Open a pull request in Bunting-Documentation and link it in this pull request's **Docs** section; link this pull request from the docs one. If nobody could notice the change, tick **No docs needed** and say why.
+3. The **Docs gate** check enforces this and fact-checks the docs against this repository (Maven coordinates and versions, the Gradle plugin id, minSdk, the conformance bundle version, and every link to the site). Run the same check locally: `python3 ../bunting-documentation/scripts/check_facts.py --docs ../bunting-documentation --android . --scope android`.
+
 ## Key conventions
 
 **Conformance is the contract.** The vendored bundle (version pinned in
 `BuildInfo.CONFORMANCE_BUNDLE_VERSION`) must stay green; never edit vectors to make
-tests pass — re-sync from `../bunting-admin/conformance/` instead.
+tests pass. Re-sync from the admin's committed bundle instead, as `CONTRIBUTING.md`
+"Conformance bundle" shows.
 
-**Byte-level contracts** (do not touch casually): bucketing
-`SHA-256("<salt>:<UUID-UPPERCASE>")` first 8 bytes unsigned big-endian `% 100 + 1`
-(Java UUIDs must be uppercased); fingerprint MSB-first bit packing + CRC-8/SMBUS
-uppercase hex; strict JWS header order (`alg` → `b64` → `crit` → `kid`);
-verify-before-decode-before-cache; signature persisted before config; 304 counts as
-a successful fetch.
+**The wire contract** (decoding, evaluation, bucketing, the fingerprint and the
+signature) is defined in [Config Artifact](https://benjaminbriggs.github.io/Bunting-Documentation/latest/reference/config-artifact/) and
+[Config Fingerprint](https://benjaminbriggs.github.io/Bunting-Documentation/latest/reference/config-fingerprint/), and pinned by the
+conformance bundle. `ArtifactDecoder` mirrors the admin's `src/lib/artifact-decoder.ts`.
+Change any of it only through [Changing the Wire Contract](https://benjaminbriggs.github.io/Bunting-Documentation/latest/contributing/changing-the-contract/).
+Android-specific pitfalls: Java's `UUID.toString()` is lowercase, so uppercase it before
+bucketing; keep verify, then decode, then cache, with the signature written before the
+config; `FlagEvaluator.resolve` produces the value and the fingerprint path in one pass, so
+they can't disagree.
 
-**Wire contract (v1)** lives in `ArtifactDecoder`, mirroring the admin's
-`src/lib/artifact-decoder.ts`: one bad entry never rejects the artifact (bad flags are
-skipped, bad variants become never-matching placeholders that keep one fingerprint
-path, unknown conditions fail closed, malformed tests/rollouts are dropped); only the
-header is strict; values decode by the flag's declared type, never by shape. A test
-variant matches only when the user lands in a group that has a value, otherwise
-evaluation falls through. `FlagEvaluator.resolve` produces value and fingerprint path
-in one pass, so they cannot disagree.
-
-**Synchronous flag reads.** Accessors are lock-free snapshot reads, callable from any
-thread; only `refresh()`, `resetIdentity()`, `awaitInitialLoad()` suspend.
+**Synchronous flag reads.** Accessors read an `AtomicReference` snapshot and take a
+short `synchronized(lock)` only around the memoization cache, so they are callable from
+any thread and never wait on I/O; only `refresh()`, `resetIdentity()`,
+`awaitInitialLoad()` suspend.
 
 **Pure-JVM core stays pure.** `:bunting`/`:bunting-verify`/`:bunting-cli` depend only on
 kotlinx-serialization + coroutines; anything touching `android.*` lives in
@@ -81,5 +90,9 @@ Plugin Portal by the manual `publish-plugin.yml`, only after the libraries are o
 Central. Signing is only required when `mavenCentralUsername` is set, so
 `publishToMavenLocal` needs no keys. See `docs/releasing.md`.
 
-**Repo policy**: commits land directly on `main`; `./gradlew build` green before every
-commit.
+**Repo policy**: changes reach `main` through pull requests. Work on a branch and open a
+pull request against `main`; CI (`.github/workflows/ci.yml`) must pass, and `./gradlew build`
+should be green locally before you push. A user-facing change also needs the docs pull
+request described under Documentation, which the **Docs gate** check enforces. Add a
+`CHANGELOG.md` entry under `[Unreleased]` for user-facing changes. See
+[CONTRIBUTING.md](CONTRIBUTING.md).

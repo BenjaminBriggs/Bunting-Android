@@ -27,7 +27,7 @@ The first stable release, at feature parity with the Swift SDK. It implements th
 ### Fixed
 
 - A verified config that the SDK can't decode now reports `didCompleteFetch(false)` and no longer forces a full download on every refresh. Bundled seed and cache decode problems are logged.
-- Every fetch that starts now reports exactly one `didCompleteFetch`: success for a 304, failure for a non-200 response or a network error.
+- A fetch that ends in a 304, a non-200 response or a network error now reports `didCompleteFetch` (success for the 304, failure otherwise).
 - `:bunting` exposes coroutines and kotlinx.serialization as `api` dependencies, so apps consuming the published artifacts compile against `Bunting.configure` and `StateFlow` without adding them by hand.
 
 ### Known issues

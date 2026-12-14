@@ -2,47 +2,33 @@
   <img src="docs/assets/logotype-kotlin.png" alt="Bunting Android SDK" width="400" />
 </div>
 
-# bunting-sdk-android
+# Bunting Android SDK
 
-Kotlin client SDK for [Bunting](../docs/README.md) feature flags — the Android counterpart to `bunting-sdk-swift`. Fetches a signed `config.json`, verifies a detached RS256 JWS offline, caches it, and evaluates flags locally.
+The Kotlin client for [Bunting](https://benjaminbriggs.github.io/Bunting-Documentation/), a self-hosted, open-source feature flag and rollout system, and the Android counterpart to the [Swift SDK](https://github.com/BenjaminBriggs/Bunting-Swift). It fetches a signed `config.json`, verifies the detached RS256 JWS on the device, caches it, and evaluates flags locally.
 
 > [!TIP]
-> Full documentation for the dashboard, SDK integration, and self-hosting lives at **[benjaminbriggs.github.io/Bunting-Documentation](https://benjaminbriggs.github.io/Bunting-Documentation/)**.
+> This README is the short version. The full guides for installing, reading flags, codegen, overrides and the debug UI are on the **[documentation site](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/)**.
 
 ## Modules
 
-| Module | Type | Contents |
+| Artifact (`io.github.benjaminbriggs:…`) | Type | Contents |
 |---|---|---|
-| `:bunting-verify` | pure JVM | Detached-JWS (RS256) signature verification (mirrors Swift `BuntingVerify`) |
-| `:bunting` | pure JVM | Models, evaluation engine, config store, identity, overrides, and the public `Bunting`/`BuntingClient` facade (mirrors Swift `Bunting`) |
-| `:bunting-cli` | pure JVM | CLI that fetches/verifies/decodes a config from a bootstrap JSON document |
-| `:bunting-android` | Android library (minSdk 26) | `Bunting.configure(context, …)`, device context derivation, assets bootstrap/seed loading, foreground auto-refresh |
-| `:bunting-debug` | Android library (Compose) | `BuntingInfoScreen` (read-only inspector) and `BuntingDebugScreen` (override editing, environment switch) |
-| `bunting-codegen-gradle/` | included build | Gradle plugin `io.github.benjaminbriggs.bunting.codegen` generating strongly-typed accessors from a seed config |
-| `:example` | Android app | Compose demo wiring all of the above together |
+| `bunting-android` | Android library | `Bunting.configure(context, …)`, device context, asset bootstrap and seed loading, foreground auto-refresh |
+| `bunting-debug` | Android library (Compose) | `BuntingInfoScreen` and `BuntingDebugScreen` |
+| `bunting` | Pure JVM | Models, evaluation, config store, identity, overrides, the `Bunting` / `BuntingClient` facade |
+| `bunting-verify` | Pure JVM | Detached-JWS (RS256) signature verification |
+| `io.github.benjaminbriggs.bunting.codegen` | Gradle plugin | Typed accessors from the seed config, plus the `fetchBuntingConfig` task |
 
-The pure-JVM core keeps unit tests, the conformance runner, and the CLI headless (no emulator).
+`bunting-cli` (fetch, verify and decode from the command line) is not on Maven; each GitHub release attaches `bunting-cli-<version>.zip`. The `example` and `example-local` modules are demo apps.
+
+## Requirements
+
+- `minSdk` 26; the libraries target Java 17 bytecode
+- A deployed [Bunting admin](https://github.com/BenjaminBriggs/Bunting-Admin) with an app created
 
 ## Installation
 
-The libraries are on Maven Central under the group `io.github.benjaminbriggs` (artifact IDs are the module names); the codegen plugin is on the Gradle Plugin Portal. The Kotlin packages stay `com.bunting.*`.
-
-```kotlin
-// settings.gradle.kts
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        google()
-        mavenCentral()
-    }
-}
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-```
+The libraries are on Maven Central and the plugin is on the Gradle Plugin Portal. Make sure `settings.gradle.kts` lists `gradlePluginPortal()`, `google()` and `mavenCentral()`, then:
 
 ```kotlin
 // app/build.gradle.kts
@@ -53,103 +39,59 @@ plugins {
 }
 
 dependencies {
-    implementation("io.github.benjaminbriggs:bunting-android:1.0.0")   // brings in :bunting and :bunting-verify
-    implementation("io.github.benjaminbriggs:bunting-debug:1.0.0")     // optional: Compose Info/Debug screens
+    implementation("io.github.benjaminbriggs:bunting-android:1.0.0")   // brings in bunting and bunting-verify
+    implementation("io.github.benjaminbriggs:bunting-debug:1.0.0")     // optional: Compose debug screens
 }
 ```
 
-A pure-JVM project (no Android) depends on `io.github.benjaminbriggs:bunting:1.0.0` instead. `bunting-cli` is not on Maven; each GitHub release attaches `bunting-cli-<version>.zip` (run `bin/bunting-cli`).
+A pure-JVM project depends on `io.github.benjaminbriggs:bunting:1.0.0` instead. The Kotlin packages are `com.bunting.*`.
 
-## Quickstart
+## Quick start
 
-Add `bunting_config.json` (bootstrap: endpoint, public keys, fetch policy — generated by the admin) and optionally `BuntingConfig.json` (a bundled seed config) to your app's `assets/`, then:
+1. **Add the bootstrap.** Download `bunting_config.json` for your app from the admin (`/api/bootstrap/json?appIdentifier=<your-app>`) into `src/main/assets/`. It holds your config URL, the public signing keys and the fetch policy. Optionally add a bundled seed config as `src/main/assets/BuntingConfig.json`.
 
-```kotlin
-// Application.onCreate
-Bunting.configure(this, BuntingEnvironment.PRODUCTION)
-```
+2. **Configure once, in `Application.onCreate`, with an explicit environment:**
 
-Read flags synchronously anywhere:
+    ```kotlin
+    import com.bunting.Bunting
+    import com.bunting.android.configure
+    import com.bunting.model.BuntingEnvironment
 
-```kotlin
-Bunting.bool("store/use_new_paywall_design", default = false)
-Bunting.state          // StateFlow<BuntingState> for Compose/observability
-Bunting.instance.refresh()   // suspend; also runs automatically on foreground
-```
+    Bunting.configure(this, BuntingEnvironment.PRODUCTION)
+    ```
 
-### Typed accessors (codegen)
+3. **Read flags.** Reads are synchronous and safe from any thread; `Bunting.state` is a `StateFlow<BuntingState>` for Compose:
 
-Apply the plugin and point it at your seed config:
+    ```kotlin
+    if (Bunting.bool("store/use_new_paywall_design", default = false)) {
+        showNewPaywall()
+    }
+    ```
 
-```kotlin
-plugins { id("io.github.benjaminbriggs.bunting.codegen") version "1.0.0" }
+The [Android quickstart](https://benjaminbriggs.github.io/Bunting-Documentation/latest/getting-started/android-quickstart/) walks through this end to end.
 
-buntingCodegen {
-    packageName = "com.example.app.flags"   // default: com.bunting.generated
-    // seedConfig defaults to src/main/assets/BuntingConfig.json
-}
-```
+## Documentation
 
-`store/use_new_paywall_design` then reads as `Bunting.store.useNewPaywallDesign` (Swift: `Bunting.shared.store.useNewPaywallDesign`). Accessors read through the `Bunting.bool(...)`-style facade, so before `Bunting.configure` runs they return the seed's development default instead of throwing.
+- [Installation & Configuration](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/installation/)
+- [Reading Flags](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/reading-flags/)
+- [Typed Accessors & Gradle Plugin](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/codegen/)
+- [Overrides & Debug UI](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/debugging/)
+- [Events, Identity & Advanced](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/advanced/)
+- [Differences from the Swift SDK](https://benjaminbriggs.github.io/Bunting-Documentation/latest/developers/android/differences/)
+- [Config artifact reference](https://benjaminbriggs.github.io/Bunting-Documentation/latest/reference/config-artifact/): how `config.json` is decoded (the v1 contract)
 
-Defaults come from the development environment and are read by each flag's declared `type`, never by JSON shape: `bool` is a JSON boolean, `int` a JSON number with no fractional part within ±(2^53 - 1) (`2.0` counts), `double` any finite JSON number, `string` the string verbatim, `date` an ISO-8601 UTC instant ending in `Z` with up to three fraction digits that names a real calendar moment (years 0001 to 9999; offsets, `24:00`, leap seconds and dates like `02-30` are invalid), and `json` a JSON-encoded string. A flag the SDK would skip when decoding (unknown type, a missing environment, a default in any environment that isn't valid for its type, or `variants` that isn't an array) gets no accessor and a build warning. Flag keys that are Kotlin keywords are backticked and leading digits are prefixed with `_` (`2fa_enabled` becomes `Bunting._2faEnabled`).
+## Build and test
 
-Codegen never fails the build over seed content: a missing or invalid seed generates a fallback file and string-based access keeps working. The one exception is two flags whose keys map to the same accessor (for example `dark_mode` and `dark-mode`): the build fails and names both keys, because one accessor would otherwise silently shadow the other.
-
-### Fetching the latest config (Swift `FetchConfigPlugin` equivalent)
-
-The plugin also registers `fetchBuntingConfig`: it reads the module's bootstrap (`assets/bunting_config.json`), downloads `config.json` from the endpoint, verifies the detached RS256 JWS offline, checks the payload is a usable seed (it rejects what the SDK's decoder rejects at header level: invalid JSON, `schema_version` other than 1, a missing `config_version`, `published_at` that isn't a UTC instant, a missing `app_identifier`, and `flags`, `tests` or `rollouts` that aren't objects; flags codegen will skip are reported as warnings), and only then overwrites the seed (`assets/BuntingConfig.json`), refreshing both the codegen input and the config bundled with the app. Run it from Android Studio's **Gradle tool window → (module) → Tasks → bunting → fetchBuntingConfig**, or:
+Open the repository root in Android Studio, not `example/`: the example is a module of this multi-module build and has no Gradle build of its own. After sync, pick the `example` run configuration. [`example-local/`](example-local/README.md) runs against a local admin stack.
 
 ```bash
-./gradlew :app:fetchBuntingConfig
-```
-
-On any fetch, verification, or validation failure the task fails without touching the existing seed. The seed is saved without its signature on purpose: it ships inside the signed app, and the SDK treats it as unverified.
-
-### Debug UI
-
-```kotlin
-BuntingInfoScreen()    // read-only: searchable flag list, details sheet (incl. copyable config fingerprint), pull-to-refresh
-BuntingDebugScreen()   // adds override editing, clear-all, reset identity, environment switch
-```
-
-## How configs are decoded and evaluated
-
-The SDK decodes `config.json` by the v1 wire contract. The admin's `src/lib/artifact-decoder.ts` is the reference, and the conformance bundle's `decoding` set pins it.
-
-- **One bad entry never rejects the artifact.** A flag with an unknown type, a missing environment, a default that doesn't match its type, or a `variants` that isn't an array is skipped, so its accessors return the call-site default. A variant with an unknown type, or a missing or mistyped value or reference, becomes a placeholder that never matches; one without an integer `order` is dropped. A condition with an unknown type or operator, or `values` that aren't all strings, never matches. A malformed test or rollout is dropped, and variants referencing it never match. Unknown keys are ignored. Everything skipped is logged through `java.util.logging` (`com.bunting.storage.ConfigStore`).
-- **Only the header is strict.** Invalid JSON, a `schema_version` other than 1, a missing `config_version` or `app_identifier`, a `published_at` that isn't an ISO-8601 UTC instant, or a `flags`/`tests`/`rollouts` container that isn't an object rejects the artifact. A rejected fetch fires `didCompleteFetch(false, error)`, keeps the active config (cache or seed), and waits for the normal fetch schedule before trying again.
-- **Values decode by the flag's declared type, never by their JSON shape.** `bool` is a JSON boolean; `int` a number with no fractional part (`2.0` is 2); `double` any finite number (`3` is 3.0); `string` any string, verbatim; `date` an ISO-8601 UTC instant on a real calendar date with 0 to 3 fraction digits (`2026-07-02T10:00:04Z`, `2026-07-02T10:00:04.796Z`); `json` a string holding JSON text, verbatim (`"42"` is valid, a raw object is not). Overrides convert by the declared type too.
-- **A/B tests.** A test variant serves a value only when the test's preconditions pass, the user buckets into a group, and that group has a value in the variant. Otherwise, including for users in the remainder when the groups sum to under 100, evaluation moves on to the next variant and then the default. The config fingerprint records the same path.
-
-`ArtifactDecoder.decode(text)` returns the decoded `BuntingConfiguration` together with every `DecodeIssue`; `BuntingConfiguration.serializer()` decodes by the same rules.
-
-## Build & test
-
-**Android Studio:** open the repo root (`bunting-sdk-android/`), not `example/` — the example is a module of this multi-module build (unlike the Swift repo's standalone Xcode project) and has no Gradle build of its own. After sync, pick the `example` run configuration.
-
-```bash
-./gradlew build        # compile + test all modules, incl. the codegen plugin's own build
+./gradlew build                                               # compile and test every module, including the codegen plugin
 ./gradlew :bunting:test --tests 'com.bunting.conformance.*'   # conformance gate
 ./gradlew :example:assembleDebug                              # demo app
 ```
 
-## Releasing
+The conformance vectors under `bunting/src/test/resources/conformance/` are a vendored copy of the admin's `conformance/` bundle. Releasing is covered in [docs/releasing.md](docs/releasing.md), and version history in [CHANGELOG.md](CHANGELOG.md).
 
-Pushing a tag `v<VERSION_NAME>` runs `.github/workflows/release.yml`: it re-runs CI, uploads the libraries to the Maven Central Portal, and creates a GitHub release with the CLI zip. The Central deployment is then released by hand in the portal. Only after the libraries are on Maven Central is the codegen plugin published, by running the manual **Publish codegen plugin** workflow (`.github/workflows/publish-plugin.yml`), which refuses to run until they are. The version lives in one place, `VERSION_NAME` in `gradle.properties`. One-time account, key, and secret setup is in [docs/releasing.md](docs/releasing.md). `./gradlew publishToMavenLocal` and `./gradlew -p bunting-codegen-gradle publishToMavenLocal` work without any keys.
+## License
 
-## Conformance
-
-The vendored bundle under `bunting/src/test/resources/conformance/` is a copy of `bunting-admin/conformance/`. Re-sync with:
-```bash
-cp -R ../bunting-admin/conformance/. bunting/src/test/resources/conformance/
-```
-
-## Documented divergences from the Swift SDK
-
-- **Identity** is a per-install UUID persisted in app storage; there is no iCloud-Keychain equivalent, so identity does not survive reinstall or sync across devices.
-- **Storage** uses a file-backed `KeyValueStore` in app-private `filesDir` (atomic temp-then-rename writes), not DataStore — same guarantees for these tiny single-process maps, no extra dependency.
-- **Threading**: flag accessors are lock-free reads of an atomic snapshot and are safe from any thread (Swift's are `@MainActor`).
-- **Events**: `BuntingClient.eventsListener` is a plain nullable reference, not weak — clear it when the listener's lifetime ends.
-- **Debug UI** enumerates flags from the loaded configuration at runtime instead of a generated `allFlags` list.
-- **Codegen** emits namespace classes (`StoreFlags`) via string templates; `int` flags surface as `Long`, `date` as `java.time.Instant`, `json` as `ByteArray?`.
+MIT. See [LICENSE](LICENSE).
