@@ -107,7 +107,9 @@ class ConfigStore(
             cachedLastModified?.let { headers["If-Modified-Since"] = it }
         }
         listener?.didStartFetch(bootstrap.endpointUrl)
-        // Every didStartFetch is paired with exactly one didCompleteFetch.
+        // Each didStartFetch should end with one didCompleteFetch. Known gaps:
+        // a failed cache write, and a network error fetching the .sig file,
+        // end without one (documented on the site's Android advanced page).
         val response = try {
             httpGet(bootstrap.endpointUrl, headers)
         } catch (e: Exception) {

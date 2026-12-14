@@ -52,7 +52,9 @@ In the GitHub repository, **Settings > Secrets and variables > Actions > New rep
 
 ## Cutting a release
 
-1. Set `VERSION_NAME` in `gradle.properties` and commit to `main`.
+A product release spans all four repositories; the order of operations is in [Releasing Bunting](https://benjaminbriggs.github.io/Bunting-Documentation/latest/contributing/releasing/). For the Android SDK:
+
+1. In a pull request to `main`, set `VERSION_NAME` in `gradle.properties`, update every version in `README.md` to match (the **Docs gate** fact check fails on any other version), and move the `CHANGELOG.md` entries under the new version. Its companion docs pull request adds the version to the [Compatibility](https://benjaminbriggs.github.io/Bunting-Documentation/latest/reference/compatibility/) release matrix and updates the Android versions in the docs' install snippets; the **Docs gate** check fails until it does. Merge both.
 2. Optionally dry-run locally. Neither command needs keys or credentials:
    ```bash
    ./gradlew publishToMavenLocal
