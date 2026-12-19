@@ -1,7 +1,8 @@
 package com.bunting.evaluation
 
 /** Runtime context for flag evaluation. Set once at startup; drives condition
- *  evaluation and the memoization key. */
+ *  evaluation and the memoization key. A condition on a value that is null or an
+ *  empty string never matches, whatever its operator. */
 data class EvaluationContext(
     val platform: String,
     val osVersion: String,

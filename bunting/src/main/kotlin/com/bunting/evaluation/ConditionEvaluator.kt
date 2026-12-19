@@ -18,36 +18,38 @@ class ConditionEvaluator(
         return evaluateKnown(condition)
     }
 
+    // A condition on a missing context value never matches, whatever its operator,
+    // and an empty string counts as missing (see `present`).
     private fun evaluateKnown(condition: Condition): Boolean = when (condition.type) {
         ConditionType.UNRECOGNIZED -> false
-        ConditionType.OS_VERSION -> evaluateVersion(condition, context.osVersion)
-        ConditionType.APP_VERSION -> evaluateVersion(condition, context.appVersion)
-        ConditionType.BUILD_NUMBER -> evaluateNumeric(condition, context.buildNumber.toIntOrNull() ?: 0)
-        ConditionType.PLATFORM -> evaluateList(condition, context.platform)
-        ConditionType.DEVICE_MODEL -> evaluateList(condition, context.deviceModel)
-        ConditionType.DEVICE_CLASS -> {
-            val dc = context.deviceClass
-            if (dc == null) false else evaluateList(condition, dc)
-        }
-        ConditionType.REGION -> {
-            val r = context.region
-            if (r == null) false else evaluateList(condition, r)
-        }
-        ConditionType.LANGUAGE -> evaluateList(condition, context.language)
+        ConditionType.OS_VERSION -> present(context.osVersion)?.let { evaluateVersion(condition, it) } ?: false
+        ConditionType.APP_VERSION -> present(context.appVersion)?.let { evaluateVersion(condition, it) } ?: false
+        ConditionType.BUILD_NUMBER ->
+            present(context.buildNumber)?.let { evaluateNumeric(condition, it.toIntOrNull() ?: 0) } ?: false
+        ConditionType.PLATFORM -> present(context.platform)?.let { evaluateList(condition, it) } ?: false
+        ConditionType.DEVICE_MODEL -> present(context.deviceModel)?.let { evaluateList(condition, it) } ?: false
+        ConditionType.DEVICE_CLASS -> present(context.deviceClass)?.let { evaluateList(condition, it) } ?: false
+        ConditionType.REGION -> present(context.region)?.let { evaluateList(condition, it) } ?: false
+        ConditionType.LANGUAGE -> present(context.language)?.let { evaluateList(condition, it) } ?: false
         ConditionType.CUSTOM_ATTRIBUTE -> {
             val name = condition.values.firstOrNull()
             when {
                 name == null -> false
                 EvaluationContext.reservedAttributeNames.contains(name) -> {
-                    // Reserved names resolve only from the SDK dictionary; an absent
-                    // value is a non-match, never a fallthrough to the app resolver.
-                    val reserved = context.reservedAttributes[name]
+                    // Reserved names resolve only from the SDK dictionary; an absent or
+                    // empty value is a non-match, never a fallthrough to the app resolver.
+                    val reserved = present(context.reservedAttributes[name])
                     if (reserved == null) false else condition.values.drop(1).contains(reserved)
                 }
                 else -> customAttributeResolver(name)
             }
         }
     }
+
+    /** The context value, or null when it is missing or empty. An empty string is
+     *  treated as missing so that `not_in` and `does_not_equals` don't match it, and an
+     *  empty version doesn't compare as 0. */
+    private fun present(value: String?): String? = value?.takeIf { it.isNotEmpty() }
 
     fun evaluateAll(conditions: List<Condition>): Boolean = conditions.all { evaluate(it) }
 
