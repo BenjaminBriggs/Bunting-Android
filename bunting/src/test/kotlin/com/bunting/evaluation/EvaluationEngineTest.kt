@@ -45,6 +45,30 @@ class EvaluationEngineTest {
     }
 
     @Test
+    fun emptyContextValuesNeverMatch() {
+        // An empty string counts as a missing value: no operator matches it, and an
+        // empty version or build number doesn't compare as 0.
+        val empty = EvaluationContext(
+            platform = "", osVersion = "", appVersion = "", buildNumber = "", deviceModel = "",
+            region = "", language = "", deviceClass = "", reservedAttributes = mapOf("manufacturer" to ""),
+        )
+        val e = ConditionEvaluator(empty) { true }
+        val conditions = listOf(
+            Condition(ConditionType.PLATFORM, listOf("web"), ConditionOperator.NOT_IN),
+            Condition(ConditionType.PLATFORM, listOf("android", ""), ConditionOperator.IN),
+            Condition(ConditionType.DEVICE_MODEL, listOf("Pixel 9"), ConditionOperator.NOT_IN),
+            Condition(ConditionType.DEVICE_CLASS, listOf("phone"), ConditionOperator.NOT_IN),
+            Condition(ConditionType.REGION, listOf("CN"), ConditionOperator.NOT_IN),
+            Condition(ConditionType.LANGUAGE, listOf("de"), ConditionOperator.NOT_IN),
+            Condition(ConditionType.OS_VERSION, listOf("19.0"), ConditionOperator.LESS_THAN),
+            Condition(ConditionType.APP_VERSION, listOf("9.9.9"), ConditionOperator.DOES_NOT_EQUALS),
+            Condition(ConditionType.BUILD_NUMBER, listOf("150"), ConditionOperator.LESS_THAN_OR_EQUAL),
+            Condition(ConditionType.CUSTOM_ATTRIBUTE, listOf("manufacturer", "google", ""), ConditionOperator.CUSTOM),
+        )
+        for (c in conditions) assertFalse(e.evaluate(c), "${c.type} on an empty value must not match")
+    }
+
+    @Test
     fun reservedAttributeResolvesInternally() {
         val e = ConditionEvaluator(ctx()) { false }
         val cond = Condition(ConditionType.CUSTOM_ATTRIBUTE, listOf("manufacturer", "google", "samsung"), ConditionOperator.CUSTOM)

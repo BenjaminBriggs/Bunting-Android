@@ -56,7 +56,7 @@ class ConformanceRunnerTest {
     @Test
     fun everyManifestSetHasARunner() {
         assertEquals(
-            setOf("bucketing", "evaluation", "fingerprint", "signature", "bootstrap", "decoding"),
+            setOf("bucketing", "evaluation", "fingerprint", "signature", "bootstrap", "decoding", "empty_fields"),
             manifest().sets.keys,
         )
     }
@@ -160,6 +160,17 @@ class ConformanceRunnerTest {
         assertEquals(expectedCount(m, "evaluation"), set.cases.size)
         val config = decodeFixture(set.artifact)
         for ((index, c) in set.cases.withIndex()) assertEvaluation(config, c, "evaluation[$index]")
+    }
+
+    /** An empty context value counts as missing, so a condition on it never matches.
+     *  Run exactly like evaluation, passing each empty string through as it is. */
+    @Test
+    fun emptyFieldVectors() {
+        val m = manifest()
+        val set = BuntingJson.decodeFromString(EvaluationSet.serializer(), load("empty_fields"))
+        assertEquals(expectedCount(m, "empty_fields"), set.cases.size)
+        val config = decodeFixture(set.artifact)
+        for ((index, c) in set.cases.withIndex()) assertEvaluation(config, c, "empty_fields[$index]")
     }
 
     // MARK: fingerprint (encode direction; the SDK has no fingerprint decoder, so the

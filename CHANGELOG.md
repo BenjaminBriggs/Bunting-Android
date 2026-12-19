@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-The first stable release, at feature parity with the Swift SDK. It implements the v1 config wire contract and is certified against conformance bundle `2026-10-17.2`.
+The first stable release, at feature parity with the Swift SDK. It implements the v1 config wire contract and is certified against conformance bundle `2026-12-19.1`.
 
 ### Added
 
@@ -16,6 +16,7 @@ The first stable release, at feature parity with the Swift SDK. It implements th
 
 ### Changed
 
+- A condition on an empty context value never matches, whatever its operator: an empty string counts as missing, like a `null` `region` or `deviceClass`. Before, `not_in` and `does_not_equals` matched it, and an empty version or build number compared as 0. This applies to `EvaluationContext` built by hand and to the reserved `manufacturer` value.
 - **BREAKING**: the codegen plugin id is now `io.github.benjaminbriggs.bunting.codegen` (was `com.bunting.codegen`).
 - **BREAKING**: config decoding follows the v1 wire contract. One bad entry no longer rejects the whole artifact: a flag with an unknown type or a default that doesn't match its type is skipped (its accessor returns the call-site default), a malformed variant becomes a placeholder that never matches, an unknown condition type or operator never matches, and a malformed test or rollout is dropped. Only a bad header rejects the artifact, and the cached or bundled config stays active.
 - **BREAKING**: flag values decode by the flag's declared type, never by JSON shape. `2.0` is the int 2, `3` is the double 3.0, ISO-looking strings stay strings, json flags are strings, and dates must be UTC instants on a real calendar date with at most millisecond precision.
